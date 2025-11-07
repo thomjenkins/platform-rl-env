@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Platform RL Designer</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <header class="app-header">
+        <h1>Platform RL Designer</h1>
+        <p>Design custom environments, tweak reward rules, and play directly in your browser.</p>
+      </header>
+      <main class="content">
+        <section class="canvas-panel">
+          <canvas id="gameCanvas" width="800" height="600" aria-label="Platform environment preview"></canvas>
+          <div class="control-bar">
+            <button class="action-button" data-action="0">⬅ Move Left</button>
+            <button class="action-button" data-action="1">Move Right ➡</button>
+            <button class="action-button" data-action="2">⤴ Jump</button>
+            <button class="action-button" data-action="3">Rest</button>
+            <button class="action-button" data-action="4">Eat</button>
+            <button id="resetEpisode" class="secondary-button">Reset Episode</button>
+          </div>
+          <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
+        </section>
+        <section class="sidebar">
+          <div class="card">
+            <h2>Player Stats</h2>
+            <div class="stats-grid">
+              <div><span class="label">Health</span><span id="statHealth" class="value">0</span></div>
+              <div><span class="label">Hunger</span><span id="statHunger" class="value">0</span></div>
+              <div><span class="label">Risk</span><span id="statRisk" class="value">0</span></div>
+              <div><span class="label">Last Reward</span><span id="statReward" class="value">0</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Environment Designer</h2>
+            <div class="designer-group">
+              <h3>Player Start</h3>
+              <div class="input-grid">
+                <label>X<input type="number" id="playerStartX" value="400" /></label>
+                <label>Y<input type="number" id="playerStartY" value="480" /></label>
+              </div>
+            </div>
+            <div class="designer-group">
+              <h3>Add Platform</h3>
+              <div class="input-grid">
+                <label>X<input type="number" id="platformX" value="100" /></label>
+                <label>Y<input type="number" id="platformY" value="400" /></label>
+                <label>Width<input type="number" id="platformWidth" value="120" /></label>
+                <label>Height<input type="number" id="platformHeight" value="20" /></label>
+              </div>
+              <button id="addPlatform" class="secondary-button">Add Platform</button>
+              <ul id="platformList" class="item-list"></ul>
+            </div>
+            <div class="designer-group">
+              <h3>Add Food</h3>
+              <div class="input-grid">
+                <label>X<input type="number" id="foodX" value="160" /></label>
+                <label>Y<input type="number" id="foodY" value="360" /></label>
+                <label>Value<input type="number" id="foodValue" value="25" /></label>
+              </div>
+              <button id="addFood" class="secondary-button">Add Food</button>
+              <ul id="foodList" class="item-list"></ul>
+            </div>
+            <div class="designer-group">
+              <h3>Add Enemy</h3>
+              <div class="input-grid">
+                <label>X<input type="number" id="enemyX" value="300" /></label>
+                <label>Y<input type="number" id="enemyY" value="320" /></label>
+                <label>Damage<input type="number" id="enemyDamage" value="10" /></label>
+              </div>
+              <button id="addEnemy" class="secondary-button">Add Enemy</button>
+              <ul id="enemyList" class="item-list"></ul>
+            </div>
+            <div class="designer-group">
+              <h3>Add Safe Zone</h3>
+              <div class="input-grid">
+                <label>X<input type="number" id="safeX" value="50" /></label>
+                <label>Y<input type="number" id="safeY" value="300" /></label>
+                <label>Width<input type="number" id="safeWidth" value="80" /></label>
+                <label>Height<input type="number" id="safeHeight" value="40" /></label>
+              </div>
+              <button id="addSafe" class="secondary-button">Add Safe Zone</button>
+              <ul id="safeList" class="item-list"></ul>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Reward Rules</h2>
+            <div class="input-grid">
+              <label>Food Reward<input type="number" id="rewardFood" value="100" /></label>
+              <label>Hunger Bonus<input type="number" id="rewardHunger" value="50" /></label>
+              <label>Health Bonus<input type="number" id="rewardHealth" value="50" /></label>
+              <label>Speed Bonus<input type="number" id="rewardSpeed" value="100" /></label>
+              <label>Speed Decay<input type="number" id="rewardSpeedDecay" value="10" /></label>
+              <label>Boundary Penalty<input type="number" id="rewardBoundary" value="0.5" step="0.1" /></label>
+              <label>Completion Bonus<input type="number" id="rewardCompletion" value="2000" /></label>
+              <label>Efficiency Bonus<input type="number" id="rewardEfficiency" value="1000" /></label>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Theme</h2>
+            <div class="input-grid">
+              <label>Background<input type="color" id="themeBackground" value="#1b1e34" /></label>
+              <label>Ground<input type="color" id="themeGround" value="#3d405b" /></label>
+              <label>Platform<input type="color" id="themePlatform" value="#5f6c7b" /></label>
+              <label>Food<input type="color" id="themeFood" value="#ffd166" /></label>
+              <label>Enemy<input type="color" id="themeEnemy" value="#ef476f" /></label>
+              <label>Safe Zone<input type="color" id="themeSafe" value="#48c9b0" /></label>
+              <label>Player<input type="color" id="themePlayer" value="#06d6a0" /></label>
+            </div>
+          </div>
+          <div class="card">
+            <div class="button-row">
+              <button id="applyDesign" class="primary-button">Apply Design</button>
+              <button id="resetDesign" class="secondary-button">Clear Design</button>
+              <button id="loadDefault" class="tertiary-button">Load Default Level</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>

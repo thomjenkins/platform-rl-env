@@ -5,6 +5,7 @@ This environment implements a 2D platformer where an agent must balance
 health, hunger, and risk using the specified reward function.
 """
 
+import copy
 import gymnasium as gym
 from gymnasium import spaces
 import numpy as np
@@ -87,6 +88,32 @@ class Platform2DEnv(gym.Env):
         self.food_items = []
         self.enemies = []
         self.safe_zones = []
+
+        # Customization hooks for web designer
+        self.custom_level_config: Optional[Dict[str, Any]] = None
+        self.reward_rules: Dict[str, float] = {
+            "food_reward": 100.0,
+            "hunger_bonus_scale": 50.0,
+            "health_bonus_scale": 50.0,
+            "speed_bonus_max": 100.0,
+            "speed_bonus_decay": 10.0,
+            "boundary_touch_penalty": 0.5,
+            "level_completion_reward": 2000.0,
+            "efficiency_bonus": 1000.0,
+            "completion_speed_bonus_max": 500.0,
+            "completion_speed_multiplier": 2.0
+        }
+        self.theme: Dict[str, Any] = {
+            "background": "#1b1e34",
+            "platform": "#5f6c7b",
+            "ground": "#3d405b",
+            "food": "#ffd166",
+            "enemy": "#ef476f",
+            "safe_zone": "rgba(72, 201, 176, 0.35)",
+            "player": "#06d6a0"
+        }
+        self.level_completion_reward = self.reward_rules["level_completion_reward"]
+        self.efficiency_bonus = self.reward_rules["efficiency_bonus"]
         
         # Episode tracking
         self.episode_reward = 0
@@ -357,7 +384,175 @@ class Platform2DEnv(gym.Env):
                 'rect': pygame.Rect(x, y, 80, 60),
                 'heal_rate': 0.05  # Slow healing - prevents safe zone exploit
             })
-    
+
+    def configure_level(self, config: Optional[Dict[str, Any]], reset_env: bool = True) -> None:
+        """Configure the environment using a user-supplied level description."""
+        if config is None:
+            self.custom_level_config = None
+            if reset_env:
+                self.reset()
+            return
+
+        self.custom_level_config = copy.deepcopy(config)
+        if reset_env:
+            self.reset()
+
+    def configure_rewards(self, rules: Optional[Dict[str, float]]) -> None:
+        """Update reward shaping rules from user preferences."""
+        if not rules:
+            return
+
+        for key, value in rules.items():
+            if key in self.reward_rules and value is not None:
+                try:
+                    self.reward_rules[key] = float(value)
+                except (TypeError, ValueError):
+                    continue
+
+        self.level_completion_reward = self.reward_rules["level_completion_reward"]
+        self.efficiency_bonus = self.reward_rules["efficiency_bonus"]
+
+    def configure_theme(self, theme: Optional[Dict[str, Any]]) -> None:
+        """Update render colors for browser visualization."""
+        if not theme:
+            return
+
+        for key, value in theme.items():
+            if key in self.theme and value is not None:
+                self.theme[key] = value
+
+    def _generate_from_config(self, config: Dict[str, Any]) -> None:
+        """Apply a custom configuration to rebuild the level."""
+        self.platforms = []
+        self.food_items = []
+        self.enemies = []
+        self.safe_zones = []
+
+        # Ground/platform layout
+        for platform in config.get('platforms', []):
+            rect = pygame.Rect(
+                int(platform.get('x', 0)),
+                int(platform.get('y', 0)),
+                int(platform.get('width', 100)),
+                int(platform.get('height', 15))
+            )
+            self.platforms.append({
+                'rect': rect,
+                'type': platform.get('type', 'platform')
+            })
+
+        # Ensure ground exists if not provided
+        if not any(p['type'] == 'ground' for p in self.platforms):
+            self.platforms.insert(0, {
+                'rect': pygame.Rect(0, WORLD_HEIGHT - 20, WORLD_WIDTH, 20),
+                'type': 'ground'
+            })
+
+        # Food items
+        self.food_items = []
+        for food in config.get('food_items', []):
+            self.food_items.append({
+                'pos': np.array([
+                    float(food.get('x', 0)),
+                    float(food.get('y', 0))
+                ], dtype=np.float32),
+                'size': int(food.get('size', 12)),
+                'value': float(food.get('value', 25))
+            })
+
+        # Enemies
+        self.enemies = []
+        for enemy in config.get('enemies', []):
+            self.enemies.append({
+                'pos': np.array([
+                    float(enemy.get('x', 0)),
+                    float(enemy.get('y', 0))
+                ], dtype=np.float32),
+                'size': int(enemy.get('size', 12)),
+                'damage': float(enemy.get('damage', 10)),
+                'patrol_range': float(enemy.get('patrol_range', 20)),
+                'direction': 1,
+                'speed': float(enemy.get('speed', 0.3))
+            })
+
+        # Safe zones
+        self.safe_zones = []
+        for safe in config.get('safe_zones', []):
+            rect = pygame.Rect(
+                int(safe.get('x', 0)),
+                int(safe.get('y', 0)),
+                int(safe.get('width', 60)),
+                int(safe.get('height', 40))
+            )
+            self.safe_zones.append({
+                'rect': rect,
+                'heal_rate': float(safe.get('heal_rate', 0.05))
+            })
+
+        # Player start override
+        player_start = config.get('player_start')
+        if player_start:
+            self.player_pos = np.array([
+                float(player_start.get('x', WORLD_WIDTH // 2)),
+                float(player_start.get('y', WORLD_HEIGHT - 100))
+            ], dtype=np.float32)
+
+        self.total_food = len(self.food_items)
+
+    def get_level_snapshot(self) -> Dict[str, Any]:
+        """Return serializable representation of the current level."""
+
+        def rect_to_dict(rect_obj):
+            return {
+                'x': rect_obj.x,
+                'y': rect_obj.y,
+                'width': rect_obj.width,
+                'height': rect_obj.height
+            }
+
+        return {
+            'platforms': [
+                {
+                    'type': platform['type'],
+                    **rect_to_dict(platform['rect'])
+                }
+                for platform in self.platforms
+            ],
+            'food_items': [
+                {
+                    'x': float(food['pos'][0]),
+                    'y': float(food['pos'][1]),
+                    'size': food['size'],
+                    'value': food['value']
+                }
+                for food in self.food_items
+            ],
+            'enemies': [
+                {
+                    'x': float(enemy['pos'][0]),
+                    'y': float(enemy['pos'][1]),
+                    'size': enemy['size'],
+                    'damage': enemy['damage'],
+                    'patrol_range': enemy['patrol_range'],
+                    'speed': enemy['speed']
+                }
+                for enemy in self.enemies
+            ],
+            'safe_zones': [
+                {
+                    **rect_to_dict(safe['rect']),
+                    'heal_rate': safe['heal_rate']
+                }
+                for safe in self.safe_zones
+            ],
+            'player': {
+                'x': float(self.player_pos[0]),
+                'y': float(self.player_pos[1])
+            },
+            'reward_rules': self.reward_rules,
+            'theme': self.theme
+        }
+
     def reset(self, seed: Optional[int] = None, options: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, Dict[str, Any]]:
         """Reset the environment."""
         super().reset(seed=seed)
@@ -389,14 +584,16 @@ class Platform2DEnv(gym.Env):
         self.hunger_pulse = 0
         
         # Generate world (single level or random)
-        if self.single_level:
+        if self.custom_level_config:
+            self._generate_from_config(self.custom_level_config)
+        elif self.single_level:
             self._generate_single_level()
         else:
             self._generate_world()
-        
+
         # Get initial observation
         obs = self._get_observation()
-        
+
         info = {
             'health': self.player_health,
             'hunger': self.player_hunger,
@@ -441,20 +638,24 @@ class Platform2DEnv(gym.Env):
         # DIRECT REWARD FOR FOOD COLLECTION - Big incentive! (check before resetting flag)
         if self.food_collected_this_step:
             # Base food reward
-            food_reward = 100  # Significant direct reward
-            
+            food_reward = self.reward_rules.get("food_reward", 100.0)
+
             # Bonus for eating when hungry (urgent need) - use PREVIOUS hunger before eating
-            hunger_bonus = (prev_hunger / MAX_HUNGER) * 50  # Up to +50 if very hungry before eating
-            
+            hunger_scale = self.reward_rules.get("hunger_bonus_scale", 50.0)
+            hunger_bonus = (prev_hunger / MAX_HUNGER) * hunger_scale
+
             # Bonus for eating when low health (critical need)
-            health_bonus = ((MAX_HEALTH - prev_health) / MAX_HEALTH) * 50  # Up to +50 if low health before eating
-            
+            health_scale = self.reward_rules.get("health_bonus_scale", 50.0)
+            health_bonus = ((MAX_HEALTH - prev_health) / MAX_HEALTH) * health_scale
+
             # Speed bonus - faster collection = better
-            speed_bonus = max(0, 100 - (self.step_count / 10))  # Bonus for early collection
-            
+            speed_cap = self.reward_rules.get("speed_bonus_max", 100.0)
+            speed_decay = self.reward_rules.get("speed_bonus_decay", 10.0) or 10.0
+            speed_bonus = max(0.0, speed_cap - (self.step_count / speed_decay))
+
             total_food_reward = food_reward + hunger_bonus + health_bonus + speed_bonus
             reward += total_food_reward
-            
+
             print(f"🍎 FOOD COLLECTED! Reward: +{total_food_reward:.1f} (base: {food_reward:.0f}, hunger: {hunger_bonus:.0f}, health: {health_bonus:.0f}, speed: {speed_bonus:.0f})")
         
         # BOUNDARY PENALTY - continuous soft repelling force based on proximity
@@ -472,14 +673,16 @@ class Platform2DEnv(gym.Env):
                 
                 # Base completion reward
                 reward += self.level_completion_reward
-                
+
                 # Efficiency bonus based on health
                 health_efficiency = self.player_health / MAX_HEALTH
                 efficiency_reward = self.efficiency_bonus * health_efficiency
                 reward += efficiency_reward
-                
+
                 # Speed bonus (fewer steps = better)
-                speed_bonus = max(0, 500 - self.step_count) * 2
+                speed_cap = self.reward_rules.get("completion_speed_bonus_max", 500.0)
+                speed_multiplier = self.reward_rules.get("completion_speed_multiplier", 2.0)
+                speed_bonus = max(0.0, speed_cap - self.step_count) * speed_multiplier
                 reward += speed_bonus
                 
                 print(f"🎉 LEVEL COMPLETED!")
@@ -795,11 +998,13 @@ class Platform2DEnv(gym.Env):
         max_x = WORLD_WIDTH - PLAYER_SIZE // 2
         
         # Only penalize when actually touching the boundaries
+        boundary_penalty = self.reward_rules.get("boundary_touch_penalty", 0.5)
+
         if x <= min_x:
-            penalty -= 0.5  # Small penalty for touching left wall
+            penalty -= boundary_penalty  # Small penalty for touching left wall
         elif x >= max_x:
-            penalty -= 0.5  # Small penalty for touching right wall
-        
+            penalty -= boundary_penalty  # Small penalty for touching right wall
+
         return penalty
     
     def _get_observation(self) -> np.ndarray:

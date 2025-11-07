@@ -55,6 +55,13 @@ python watch_agent.py --agent_path "models/Alice/Alice_final.pth" --environment 
 python list_agents.py
 ```
 
+### Design & Play in Your Browser
+```bash
+pip install -r requirements.txt
+python web_server.py
+```
+Then open <http://localhost:8000> to design levels, tune rewards, and manually control the agent inside your browser.
+
 ## 📊 Training Scripts
 
 - `train_bob_base.py`: Train Bob in base environment
